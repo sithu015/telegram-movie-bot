@@ -1,8 +1,10 @@
 # Dependencies
 node_modules/
+venv/
 
 # Environment variables
 .env
+.env.backup
 
 # Test files
 test-downloads/
@@ -11,6 +13,10 @@ test-db.js
 
 # Logs
 *.log
+bot.log
+web.log
+aria2c.log
+firebase-debug.log
 
 # OS generated files
 .DS_Store
@@ -29,4 +35,16 @@ Thumbs.db
 downloads/
 
 # Database
-movies.dbvenv/
+movies.db
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.Python
+*.so
+
+# Temporary files
+*.tmp
+*.temp
