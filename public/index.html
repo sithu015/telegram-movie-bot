@@ -1,0 +1,550 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Movie Bot Admin Panel</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.0/font/bootstrap-icons.css">
+    <style>
+        body {
+            padding-top: 60px;
+        }
+        .sidebar {
+            height: 100vh;
+            position: fixed;
+            top: 0;
+            left: 0;
+            padding-top: 60px;
+            background-color: #f8f9fa;
+        }
+        .main-content {
+            margin-left: 250px;
+        }
+        .movie-card {
+            transition: transform 0.2s;
+        }
+        .movie-card:hover {
+            transform: translateY(-5px);
+        }
+    </style>
+</head>
+<body>
+    <!-- Navigation Bar -->
+    <nav class="navbar navbar-expand-lg navbar-dark bg-primary fixed-top">
+        <div class="container-fluid">
+            <a class="navbar-brand" href="#">
+                <i class="bi bi-film"></i> Movie Bot Admin
+            </a>
+            <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav">
+                <span class="navbar-toggler-icon"></span>
+        </button>
+            <div class="collapse navbar-collapse" id="navbarNav">
+                <ul class="navbar-nav me-auto">
+                    <li class="nav-item">
+                        <a class="nav-link active" href="#" id="dashboard-link">
+                            <i class="bi bi-speedometer2"></i> Dashboard
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="#" id="movies-link">
+                            <i class="bi bi-collection-play"></i> Movies
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="#" id="users-link">
+                            <i class="bi bi-people"></i> Users
+                        </a>
+                    </li>
+                </ul>
+                <div class="d-flex align-items-center">
+                    <span class="navbar-text me-3" id="user-info"></span>
+                    <button class="btn btn-outline-light" id="logout-btn">
+                        <i class="bi bi-box-arrow-right"></i> Logout
+                    </button>
+                </div>
+            </div>
+        </div>
+    </nav>
+
+    <div class="container-fluid">
+        <div class="row">
+            <!-- Sidebar -->
+            <nav class="col-md-3 col-lg-2 d-md-block sidebar collapse">
+                <div class="position-sticky pt-3">
+                    <ul class="nav flex-column">
+                        <li class="nav-item">
+                            <a class="nav-link active" href="#" id="sidebar-dashboard-link">
+                                <i class="bi bi-speedometer2"></i> Dashboard
+                            </a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link" href="#" id="sidebar-movies-link">
+                                <i class="bi bi-collection-play"></i> Movies
+                            </a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link" href="#" id="sidebar-users-link">
+                                <i class="bi bi-people"></i> Users
+                            </a>
+                        </li>
+                    </ul>
+                </div>
+            </nav>
+
+            <!-- Main Content -->
+            <main class="col-md-9 ms-sm-auto col-lg-10 px-md-4 main-content">
+                <!-- Dashboard View -->
+                <div id="dashboard-view">
+                    <div class="d-flex justify-content-between flex-wrap flex-md-nowrap align-items-center pt-3 pb-2 mb-3 border-bottom">
+                        <h1 class="h2">Dashboard</h1>
+                    </div>
+                    
+                    <div class="row">
+                        <div class="col-md-4">
+                            <div class="card text-white bg-primary mb-3">
+                                <div class="card-header">Total Movies</div>
+                                <div class="card-body">
+                                    <h5 class="card-title display-4" id="total-movies">0</h5>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="col-md-4">
+                            <div class="card text-white bg-success mb-3">
+                                <div class="card-header">Uploaded Movies</div>
+                                <div class="card-body">
+                                    <h5 class="card-title display-4" id="uploaded-movies">0</h5>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="col-md-4">
+                            <div class="card text-white bg-info mb-3">
+                                <div class="card-header">Total Users</div>
+                                <div class="card-body">
+                                    <h5 class="card-title display-4" id="total-users">0</h5>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div class="row">
+                        <div class="col-12">
+                            <div class="card">
+                                <div class="card-header">
+                                    <h5 class="card-title">Recent Movies</h5>
+                                </div>
+                                <div class="card-body">
+                                    <div id="recent-movies-list">
+                                        <p>No movies found.</p>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- Movies View -->
+                <div id="movies-view" class="d-none">
+                    <div class="d-flex justify-content-between flex-wrap flex-md-nowrap align-items-center pt-3 pb-2 mb-3 border-bottom">
+                        <h1 class="h2">Movies</h1>
+                        <div class="btn-toolbar mb-2 mb-md-0">
+                            <div class="input-group">
+                                <input type="text" class="form-control" placeholder="Search movies..." id="search-movies">
+                                <button class="btn btn-outline-secondary" type="button" id="search-movies-btn">
+                                    <i class="bi bi-search"></i>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div class="row row-cols-1 row-cols-md-2 row-cols-lg-3 g-4" id="movies-list">
+                        <!-- Movies will be populated here -->
+                    </div>
+                </div>
+                
+                <!-- Users View -->
+                <div id="users-view" class="d-none">
+                    <div class="d-flex justify-content-between flex-wrap flex-md-nowrap align-items-center pt-3 pb-2 mb-3 border-bottom">
+                        <h1 class="h2">Users</h1>
+                        <button class="btn btn-primary" id="add-user-btn">
+                            <i class="bi bi-person-plus"></i> Add User
+                        </button>
+                    </div>
+                    
+                    <div class="table-responsive">
+                        <table class="table table-striped">
+                            <thead>
+                                <tr>
+                                    <th>ID</th>
+                                    <th>Username</th>
+                                    <th>Admin</th>
+                                    <th>Created At</th>
+                                    <th>Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody id="users-table-body">
+                                <!-- Users will be populated here -->
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+                
+                <!-- Add User Modal -->
+                <div class="modal fade" id="addUserModal" tabindex="-1" aria-hidden="true">
+                    <div class="modal-dialog">
+                        <div class="modal-content">
+                            <div class="modal-header">
+                                <h5 class="modal-title">Add New User</h5>
+                                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                            </div>
+                            <div class="modal-body">
+                                <form id="add-user-form">
+                                    <div class="mb-3">
+                                        <label for="username" class="form-label">Username</label>
+                                        <input type="text" class="form-control" id="username" required>
+                                    </div>
+                                    <div class="mb-3">
+                                        <label for="password" class="form-label">Password</label>
+                                        <input type="password" class="form-control" id="password" required>
+                                    </div>
+                                    <div class="mb-3 form-check">
+                                        <input type="checkbox" class="form-check-input" id="is-admin">
+                                        <label class="form-check-label" for="is-admin">Admin User</label>
+                                    </div>
+                                </form>
+                            </div>
+                            <div class="modal-footer">
+                                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                                <button type="button" class="btn btn-primary" id="save-user-btn">Save User</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </main>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+        // Global variables
+        let authToken = localStorage.getItem('authToken');
+        let currentUser = null;
+        
+        // DOM Elements
+        const dashboardView = document.getElementById('dashboard-view');
+        const moviesView = document.getElementById('movies-view');
+        const usersView = document.getElementById('users-view');
+        const userInfo = document.getElementById('user-info');
+        const logoutBtn = document.getElementById('logout-btn');
+        
+        // Navigation elements
+        const dashboardLink = document.getElementById('dashboard-link');
+        const moviesLink = document.getElementById('movies-link');
+        const usersLink = document.getElementById('users-link');
+        const sidebarDashboardLink = document.getElementById('sidebar-dashboard-link');
+        const sidebarMoviesLink = document.getElementById('sidebar-movies-link');
+        const sidebarUsersLink = document.getElementById('sidebar-users-link');
+        
+        // Initialize the app
+        document.addEventListener('DOMContentLoaded', function() {
+            // Check if user is authenticated
+            if (!authToken) {
+                showLogin();
+                return;
+            }
+            
+            // Verify token
+            verifyToken()
+                .then(user => {
+                    currentUser = user;
+                    updateUserInfo();
+                    showView('dashboard');
+                    loadDashboardData();
+                })
+                .catch(() => {
+                    showLogin();
+                });
+        });
+        
+        // Navigation functions
+        function showView(viewName) {
+            // Hide all views
+            dashboardView.classList.add('d-none');
+            moviesView.classList.add('d-none');
+            usersView.classList.add('d-none');
+            
+            // Show selected view
+            switch(viewName) {
+                case 'dashboard':
+                    dashboardView.classList.remove('d-none');
+                    break;
+                case 'movies':
+                    moviesView.classList.remove('d-none');
+                    loadMovies();
+                    break;
+                case 'users':
+                    usersView.classList.remove('d-none');
+                    if (currentUser && currentUser.isAdmin) {
+                        loadUsers();
+                    }
+                    break;
+            }
+            
+            // Update active nav links
+            updateActiveNav(viewName);
+        }
+        
+        function updateActiveNav(viewName) {
+            // Reset all nav links
+            document.querySelectorAll('.nav-link').forEach(link => {
+                link.classList.remove('active');
+            });
+            
+            // Set active nav link
+            switch(viewName) {
+                case 'dashboard':
+                    dashboardLink.classList.add('active');
+                    sidebarDashboardLink.classList.add('active');
+                    break;
+                case 'movies':
+                    moviesLink.classList.add('active');
+                    sidebarMoviesLink.classList.add('active');
+                    break;
+                case 'users':
+                    usersLink.classList.add('active');
+                    sidebarUsersLink.classList.add('active');
+                    break;
+            }
+        }
+        
+        // Authentication functions
+        function showLogin() {
+            window.location.href = '/login';
+        }
+        
+        function verifyToken() {
+            return fetch('/api/movies', {
+                headers: {
+                    'Authorization': `Bearer ${authToken}`
+                }
+            })
+            .then(response => {
+                if (response.status === 401) {
+                    throw new Error('Invalid token');
+                }
+                return response.json();
+            })
+            .then(data => {
+                // Extract user info from token
+                const payload = JSON.parse(atob(authToken.split('.')[1]));
+                return {
+                    id: payload.userId,
+                    username: payload.username,
+                    isAdmin: payload.isAdmin
+                };
+            });
+        }
+        
+        function updateUserInfo() {
+            if (currentUser) {
+                userInfo.textContent = `${currentUser.username} ${currentUser.isAdmin ? '(Admin)' : ''}`;
+            }
+        }
+        
+        // Event Listeners
+        logoutBtn.addEventListener('click', function() {
+            fetch('/api/logout', {
+                method: 'POST',
+                headers: {
+                    'Authorization': `Bearer ${authToken}`,
+                    'Content-Type': 'application/json'
+                }
+            })
+            .then(() => {
+                localStorage.removeItem('authToken');
+                authToken = null;
+                currentUser = null;
+                showLogin();
+            })
+            .catch(console.error);
+        });
+        
+        dashboardLink.addEventListener('click', function(e) {
+            e.preventDefault();
+            showView('dashboard');
+        });
+        
+        moviesLink.addEventListener('click', function(e) {
+            e.preventDefault();
+            showView('movies');
+        });
+        
+        usersLink.addEventListener('click', function(e) {
+            e.preventDefault();
+            showView('users');
+        });
+        
+        sidebarDashboardLink.addEventListener('click', function(e) {
+            e.preventDefault();
+            showView('dashboard');
+        });
+        
+        sidebarMoviesLink.addEventListener('click', function(e) {
+            e.preventDefault();
+            showView('movies');
+        });
+        
+        sidebarUsersLink.addEventListener('click', function(e) {
+            e.preventDefault();
+            showView('users');
+        });
+        
+        // Dashboard functions
+        function loadDashboardData() {
+            fetch('/api/movies', {
+                headers: {
+                    'Authorization': `Bearer ${authToken}`
+                }
+            })
+            .then(response => response.json())
+            .then(movies => {
+                // Update statistics
+                document.getElementById('total-movies').textContent = movies.length;
+                
+                const uploadedMovies = movies.filter(movie => movie.uploaded).length;
+                document.getElementById('uploaded-movies').textContent = uploadedMovies;
+                
+                // Display recent movies
+                const recentMoviesList = document.getElementById('recent-movies-list');
+                recentMoviesList.innerHTML = '';
+                
+                if (movies.length === 0) {
+                    recentMoviesList.innerHTML = '<p>No movies found.</p>';
+                    return;
+                }
+                
+                // Show the 5 most recent movies
+                const recentMovies = movies.slice(0, 5);
+                
+                recentMovies.forEach(movie => {
+                    const movieElement = document.createElement('div');
+                    movieElement.className = 'mb-2 p-2 border rounded';
+                    movieElement.innerHTML = `
+                        <h6>${movie.title}</h6>
+                        <small class="text-muted">${movie.size} | ${movie.provider}</small>
+                        <div class="mt-1">
+                            <span class="badge ${movie.uploaded ? 'bg-success' : 'bg-warning'}">
+                                ${movie.uploaded ? 'Uploaded' : 'Not Uploaded'}
+                            </span>
+                        </div>
+                    `;
+                    recentMoviesList.appendChild(movieElement);
+                });
+            })
+            .catch(console.error);
+        }
+        
+        // Movies functions
+        function loadMovies() {
+            fetch('/api/movies', {
+                headers: {
+                    'Authorization': `Bearer ${authToken}`
+                }
+            })
+            .then(response => response.json())
+            .then(movies => {
+                displayMovies(movies);
+            })
+            .catch(console.error);
+        }
+        
+        function displayMovies(movies) {
+            const moviesList = document.getElementById('movies-list');
+            moviesList.innerHTML = '';
+            
+            if (movies.length === 0) {
+                moviesList.innerHTML = '<div class="col"><p>No movies found.</p></div>';
+                return;
+            }
+            
+            movies.forEach(movie => {
+                const movieElement = document.createElement('div');
+                movieElement.className = 'col';
+                movieElement.innerHTML = `
+                    <div class="card movie-card h-100">
+                        <div class="card-body">
+                            <h5 class="card-title">${movie.title}</h5>
+                            <p class="card-text">
+                                <small class="text-muted">
+                                    <strong>Director:</strong> ${movie.director || 'Unknown'}<br>
+                                    <strong>Year:</strong> ${movie.year || 'Unknown'}<br>
+                                    <strong>Size:</strong> ${movie.size}<br>
+                                    <strong>Provider:</strong> ${movie.provider}
+                                </small>
+                            </p>
+                            <div class="mt-2">
+                                <span class="badge ${movie.uploaded ? 'bg-success' : 'bg-warning'}">
+                                    ${movie.uploaded ? 'Uploaded' : 'Not Uploaded'}
+                                </span>
+                            </div>
+                        </div>
+                        <div class="card-footer">
+                            <small class="text-muted">Added: ${new Date(movie.created_at).toLocaleDateString()}</small>
+                        </div>
+                    </div>
+                `;
+                moviesList.appendChild(movieElement);
+            });
+        }
+        
+        // Users functions
+        function loadUsers() {
+            // In a real implementation, we would fetch users from the API
+            // For now, we'll just show a placeholder
+            const usersTableBody = document.getElementById('users-table-body');
+            usersTableBody.innerHTML = `
+                <tr>
+                    <td colspan="5" class="text-center">
+                        <p class="mb-0">User management is not fully implemented in this demo.</p>
+                        <p class="mb-0 text-muted">In a complete implementation, admins would be able to manage users here.</p>
+                    </td>
+                </tr>
+            `;
+        }
+        
+        // Search functionality
+        document.getElementById('search-movies-btn').addEventListener('click', function() {
+            const query = document.getElementById('search-movies').value.trim();
+            if (query) {
+                searchMovies(query);
+            } else {
+                loadMovies();
+            }
+        });
+        
+        document.getElementById('search-movies').addEventListener('keyup', function(e) {
+            if (e.key === 'Enter') {
+                const query = this.value.trim();
+                if (query) {
+                    searchMovies(query);
+                } else {
+                    loadMovies();
+                }
+            }
+        });
+        
+        function searchMovies(query) {
+            fetch(`/api/movies/search?q=${encodeURIComponent(query)}`, {
+                headers: {
+                    'Authorization': `Bearer ${authToken}`
+                }
+            })
+            .then(response => response.json())
+            .then(movies => {
+                displayMovies(movies);
+            })
+            .catch(console.error);
+        }
+    </script>
+</body>
+</html>

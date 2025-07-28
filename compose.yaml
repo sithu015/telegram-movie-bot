@@ -1,0 +1,48 @@
+version: '3.8'
+
+services:
+  bot:
+    build: .
+    container_name: telegram_movie_bot
+    env_file:
+      - .env
+    volumes:
+      - .:/app
+      - downloads:/app/downloads
+    ports:
+      - "8080:8080"
+    depends_on:
+      - db
+    restart: unless-stopped
+
+  db:
+    image: postgres:14-alpine
+    container_name: postgres_db
+    env_file:
+      - .env
+    environment:
+      - POSTGRES_DB=${DB_NAME:-telegram_movie_bot}
+      - POSTGRES_USER=${DB_USER:-admin}
+      - POSTGRES_PASSWORD=${DB_PASSWORD:-password}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"
+    restart: unless-stopped
+
+  aria2c:
+    image: p3terx/aria2-pro
+    container_name: aria2c
+    environment:
+      - RPC_SECRET=${ARIA2C_RPC_SECRET:-secret}
+    volumes:
+      - aria2c_config:/config
+      - downloads:/downloads
+    ports:
+      - "6800:6800"
+    restart: unless-stopped
+
+volumes:
+  postgres_data:
+  aria2c_config:
+  downloads:

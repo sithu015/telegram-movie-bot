@@ -1,0 +1,12 @@
+version: '3.8'
+
+services:
+  telegram-movie-bot:
+    build: .
+    env_file:
+      - .env
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./downloads:/app/downloads
+    restart: unless-stopped
