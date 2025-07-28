@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 # Telegram Movie Bot
 
 A Telegram bot that can upload movies from torrents/magnet links to a channel and search for movies by title.
@@ -127,3 +128,7 @@ All data is stored in a SQLite database (`movies.db`) which persists between res
 - [SQLAlchemy](https://www.sqlalchemy.org/) - Database toolkit for Python
 - [aria2](https://github.com/aria2/aria2) - Lightweight multi-protocol & multi-source command-line download utility
 - [python-dotenv](https://github.com/theskumar/python-dotenv) - Loads environment variables from .env file
+=======
+# telegram-movie-bot
+Telegram bot for upload movie to channel and bot web control panel.
+>>>>>>> 0dedadd7f6f2d9d460197247611734729f9a187b
