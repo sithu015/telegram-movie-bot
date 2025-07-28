@@ -15,6 +15,10 @@ export interface Movie {
   original_url?: string;
   file_size?: number;
   uploader_id?: number;
+  quality?: string;
+  runtime?: number;
+  genres?: string[];
+  status?: string;
 }
 
 export interface User {

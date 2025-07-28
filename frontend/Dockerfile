@@ -1,21 +1,14 @@
-FROM node:18-alpine
-
+# syntax=docker/dockerfile:1
+FROM node:20-alpine as builder
 WORKDIR /app
-
-# Copy package files
-COPY package*.json ./
-
-# Install dependencies
-RUN npm ci --only=production
-
-# Copy source code
+COPY package.json package-lock.json ./
+RUN npm install
 COPY . .
-
-# Build the application
 RUN npm run build
 
-# Expose port
+FROM node:20-alpine as runner
+WORKDIR /app
+ENV NODE_ENV=production
+COPY --from=builder /app .
 EXPOSE 3000
-
-# Start the application
-CMD ["npm", "start"] 
+CMD ["npm", "run", "start"] 

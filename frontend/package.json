@@ -12,6 +12,7 @@
     "@hookform/resolvers": "^5.2.0",
     "@tanstack/react-query": "^5.83.0",
     "axios": "^1.11.0",
+    "framer-motion": "^12.23.10",
     "lucide-react": "^0.526.0",
     "next": "15.4.4",
     "react": "19.1.0",

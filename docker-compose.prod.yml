@@ -1,0 +1,378 @@
+version: '3.8'
+
+services:
+  # Nginx Reverse Proxy
+  nginx:
+    image: nginx:alpine
+    container_name: moviebot_nginx
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./nginx/ssl:/etc/nginx/ssl:ro
+      - ./logs/nginx:/var/log/nginx
+    depends_on:
+      - backend
+      - frontend
+    restart: unless-stopped
+    networks:
+      - moviebot_network
+
+  # PostgreSQL Database
+  postgres:
+    image: postgres:15-alpine
+    container_name: moviebot_postgres
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-moviebot}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-moviebot123}
+      POSTGRES_DB: ${POSTGRES_DB:-moviebot_db}
+      POSTGRES_INITDB_ARGS: "--encoding=UTF-8 --lc-collate=C --lc-ctype=C"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./init-scripts:/docker-entrypoint-initdb.d:ro
+      - ./backups:/backups
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-moviebot}"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+    restart: unless-stopped
+    networks:
+      - moviebot_network
+    command: >
+      postgres
+      -c shared_preload_libraries=pg_stat_statements
+      -c pg_stat_statements.track=all
+      -c max_connections=200
+      -c shared_buffers=256MB
+      -c effective_cache_size=1GB
+      -c maintenance_work_mem=64MB
+      -c checkpoint_completion_target=0.9
+      -c wal_buffers=16MB
+      -c default_statistics_target=100
+      -c random_page_cost=1.1
+      -c effective_io_concurrency=200
+      -c work_mem=4MB
+      -c min_wal_size=1GB
+      -c max_wal_size=4GB
+
+  # Redis for caching and sessions
+  redis:
+    image: redis:7-alpine
+    container_name: moviebot_redis
+    command: redis-server --appendonly yes --maxmemory 256mb --maxmemory-policy allkeys-lru
+    volumes:
+      - redis_data:/data
+      - ./redis/redis.conf:/usr/local/etc/redis/redis.conf:ro
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    restart: unless-stopped
+    networks:
+      - moviebot_network
+
+  # Redis Cluster for high availability (optional)
+  redis-cluster:
+    image: redis:7-alpine
+    container_name: moviebot_redis_cluster
+    command: redis-server --cluster-enabled yes --cluster-config-file nodes.conf --cluster-node-timeout 5000 --appendonly yes
+    volumes:
+      - redis_cluster_data:/data
+    ports:
+      - "7000:7000"
+    restart: unless-stopped
+    networks:
+      - moviebot_network
+    profiles:
+      - cluster
+
+  # Aria2c for downloads with enhanced configuration
+  aria2c:
+    image: p3terx/aria2-pro:latest
+    container_name: moviebot_aria2c
+    environment:
+      - PUID=1000
+      - PGID=1000
+      - TZ=Asia/Yangon
+      - RPC_SECRET=${ARIA2C_RPC_SECRET:-movie_bot_secret_key_2025}
+      - RPC_PORT=6800
+      - RPC_LIMIT_LOCAL=false
+      - RPC_ALLOW_ORIGIN_ALL=true
+      - RPC_LISTEN_ALL=true
+      - DISK_CACHE=64M
+      - FILE_ALLOCATION=falloc
+      - CONTINUE=true
+      - MAX_CONCURRENT_DOWNLOADS=5
+      - MAX_CONNECTION_PER_SERVER=16
+      - MIN_SPLIT_SIZE=1M
+      - SPLIT=16
+      - MAX_OVERALL_DOWNLOAD_LIMIT=0
+      - MAX_DOWNLOAD_LIMIT=0
+      - MAX_OVERALL_UPLOAD_LIMIT=1M
+      - MAX_UPLOAD_LIMIT=1M
+      - BT_MAX_PEERS=0
+      - ENABLE_RPC=true
+      - ENABLE_RPC_WRITE=true
+      - RPC_LISTEN_PORT=6800
+    ports:
+      - "6800:6800"
+      - "6880:6880"
+    volumes:
+      - aria2c_data:/config
+      - aria2c_downloads:/downloads
+      - ./downloads:/downloads
+    healthcheck:
+      test: ["CMD", "aria2c", "--rpc-secret=${ARIA2C_RPC_SECRET:-movie_bot_secret_key_2025}", "--rpc-listen-port=6800", "--rpc-listen-all=true", "--rpc-allow-origin-all=true"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    restart: unless-stopped
+    networks:
+      - moviebot_network
+
+  # Backend API with enhanced configuration
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile.prod
+    container_name: moviebot_backend
+    environment:
+      - DATABASE_URL=postgresql://${POSTGRES_USER:-moviebot}:${POSTGRES_PASSWORD:-moviebot123}@postgres/${POSTGRES_DB:-moviebot_db}
+      - REDIS_URL=redis://redis:6379
+      - ARIA2C_RPC_URL=http://aria2c:6800/rpc
+      - ARIA2C_RPC_SECRET=${ARIA2C_RPC_SECRET:-movie_bot_secret_key_2025}
+      - WEB_APP_HOST=0.0.0.0
+      - WEB_APP_PORT=8080
+      - FRONTEND_URL=${FRONTEND_URL:-http://localhost:3000}
+      - SECRET_KEY=${SECRET_KEY:-your-secret-key-here}
+      - ALGORITHM=HS256
+      - ACCESS_TOKEN_EXPIRE_MINUTES=30
+      - TMDB_API_KEY=${TMDB_API_KEY}
+      - LOG_LEVEL=INFO
+      - ENVIRONMENT=production
+    volumes:
+      - ./downloads:/app/downloads
+      - ./bot:/app/bot
+      - ./web:/app/web
+      - ./logs:/app/logs
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      aria2c:
+        condition: service_started
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/api/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+    restart: unless-stopped
+    networks:
+      - moviebot_network
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+          cpus: '0.5'
+        reservations:
+          memory: 256M
+          cpus: '0.25'
+
+  # Frontend with production build
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile.prod
+    container_name: moviebot_frontend
+    environment:
+      - NEXT_PUBLIC_API_URL=${NEXT_PUBLIC_API_URL:-http://localhost:8080}
+      - NEXT_PUBLIC_APP_URL=${NEXT_PUBLIC_APP_URL:-http://localhost:3000}
+      - NODE_ENV=production
+    volumes:
+      - ./frontend:/app
+      - /app/node_modules
+      - /app/.next
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:3000"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    restart: unless-stopped
+    networks:
+      - moviebot_network
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+          cpus: '0.25'
+        reservations:
+          memory: 128M
+          cpus: '0.1'
+
+  # Telegram Bot
+  bot:
+    build:
+      context: .
+      dockerfile: Dockerfile.bot
+    container_name: moviebot_bot
+    environment:
+      - BOT_TOKEN=${BOT_TOKEN}
+      - CHANNEL_ID=${CHANNEL_ID}
+      - DATABASE_URL=postgresql://${POSTGRES_USER:-moviebot}:${POSTGRES_PASSWORD:-moviebot123}@postgres/${POSTGRES_DB:-moviebot_db}
+      - REDIS_URL=redis://redis:6379
+      - ARIA2C_RPC_URL=http://aria2c:6800/rpc
+      - ARIA2C_RPC_SECRET=${ARIA2C_RPC_SECRET:-movie_bot_secret_key_2025}
+      - WEB_APP_HOST=backend
+      - WEB_APP_PORT=8080
+      - LOG_LEVEL=INFO
+    volumes:
+      - ./downloads:/app/downloads
+      - ./bot:/app/bot
+      - ./logs:/app/logs
+    depends_on:
+      - backend
+      - aria2c
+    restart: unless-stopped
+    networks:
+      - moviebot_network
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+          cpus: '0.25'
+        reservations:
+          memory: 128M
+          cpus: '0.1'
+
+  # Monitoring - Prometheus
+  prometheus:
+    image: prom/prometheus:latest
+    container_name: moviebot_prometheus
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus_data:/prometheus
+    command:
+      - '--config.file=/etc/prometheus/prometheus.yml'
+      - '--storage.tsdb.path=/prometheus'
+      - '--web.console.libraries=/etc/prometheus/console_libraries'
+      - '--web.console.templates=/etc/prometheus/consoles'
+      - '--storage.tsdb.retention.time=200h'
+      - '--web.enable-lifecycle'
+    restart: unless-stopped
+    networks:
+      - moviebot_network
+    profiles:
+      - monitoring
+
+  # Monitoring - Grafana
+  grafana:
+    image: grafana/grafana:latest
+    container_name: moviebot_grafana
+    ports:
+      - "3001:3000"
+    environment:
+      - GF_SECURITY_ADMIN_PASSWORD=${GRAFANA_PASSWORD:-admin}
+      - GF_USERS_ALLOW_SIGN_UP=false
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ./monitoring/grafana/dashboards:/etc/grafana/provisioning/dashboards:ro
+      - ./monitoring/grafana/datasources:/etc/grafana/provisioning/datasources:ro
+    depends_on:
+      - prometheus
+    restart: unless-stopped
+    networks:
+      - moviebot_network
+    profiles:
+      - monitoring
+
+  # Log aggregation - Elasticsearch
+  elasticsearch:
+    image: docker.elastic.co/elasticsearch/elasticsearch:8.11.0
+    container_name: moviebot_elasticsearch
+    environment:
+      - discovery.type=single-node
+      - xpack.security.enabled=false
+      - "ES_JAVA_OPTS=-Xms512m -Xmx512m"
+    volumes:
+      - elasticsearch_data:/usr/share/elasticsearch/data
+    ports:
+      - "9200:9200"
+    restart: unless-stopped
+    networks:
+      - moviebot_network
+    profiles:
+      - logging
+
+  # Log aggregation - Kibana
+  kibana:
+    image: docker.elastic.co/kibana/kibana:8.11.0
+    container_name: moviebot_kibana
+    environment:
+      - ELASTICSEARCH_HOSTS=http://elasticsearch:9200
+    ports:
+      - "5601:5601"
+    depends_on:
+      - elasticsearch
+    restart: unless-stopped
+    networks:
+      - moviebot_network
+    profiles:
+      - logging
+
+  # Backup service
+  backup:
+    image: postgres:15-alpine
+    container_name: moviebot_backup
+    environment:
+      - POSTGRES_HOST=postgres
+      - POSTGRES_USER=${POSTGRES_USER:-moviebot}
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:-moviebot123}
+      - POSTGRES_DB=${POSTGRES_DB:-moviebot_db}
+    volumes:
+      - ./backups:/backups
+      - ./scripts/backup.sh:/backup.sh:ro
+    depends_on:
+      - postgres
+    command: ["/bin/sh", "-c", "while true; do /backup.sh; sleep 86400; done"]
+    restart: unless-stopped
+    networks:
+      - moviebot_network
+    profiles:
+      - backup
+
+volumes:
+  postgres_data:
+    driver: local
+  redis_data:
+    driver: local
+  redis_cluster_data:
+    driver: local
+  aria2c_data:
+    driver: local
+  aria2c_downloads:
+    driver: local
+  prometheus_data:
+    driver: local
+  grafana_data:
+    driver: local
+  elasticsearch_data:
+    driver: local
+
+networks:
+  moviebot_network:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.20.0.0/16 
