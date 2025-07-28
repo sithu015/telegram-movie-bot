@@ -2,18 +2,37 @@ from fastapi import FastAPI, Depends, HTTPException, status, Request, Form
 from fastapi.responses import HTMLResponse, RedirectResponse, JSONResponse
 from fastapi.templating import Jinja2Templates
 from fastapi.staticfiles import StaticFiles
+from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.orm import Session
-from web.models import SessionLocal, Movie
-from config import ADMIN_USERNAME, ADMIN_PASSWORD, WEB_APP_HOST, WEB_APP_PORT
+from web.models import SessionLocal, Movie, User, SearchHistory
+from config import ADMIN_USERNAME, ADMIN_PASSWORD, WEB_APP_HOST, WEB_APP_PORT, FRONTEND_URL
 import hashlib
 import os
 import logging
+from datetime import datetime, timedelta
+from typing import List, Optional
+import httpx
+from web.utils.tmdb import tmdb_client
 
 # Set up logging
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
-app = FastAPI()
+app = FastAPI(
+    title="Movie Bot API",
+    description="Telegram Movie Bot Web API",
+    version="1.0.0"
+)
+
+# CORS Middleware
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[FRONTEND_URL, "http://localhost:3000"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
 templates = Jinja2Templates(directory="web/templates")
 app.mount("/static", StaticFiles(directory="web/static"), name="static")
 
@@ -35,6 +54,166 @@ def verify_session(session_id):
     """Verify if a session is valid."""
     return session_id in sessions
 
+# API Routes
+@app.get("/api/health")
+async def health_check():
+    """Health check endpoint"""
+    return {"status": "healthy", "timestamp": datetime.utcnow().isoformat()}
+
+@app.get("/api/movies", response_class=JSONResponse)
+async def get_movies(
+    skip: int = 0, 
+    limit: int = 100, 
+    search: Optional[str] = None,
+    db: Session = Depends(get_db)
+):
+    """Get all movies with optional search"""
+    try:
+        query = db.query(Movie)
+        
+        if search:
+            query = query.filter(Movie.title.ilike(f"%{search}%"))
+        
+        movies = query.offset(skip).limit(limit).all()
+        
+        return {
+            "movies": [
+                {
+                    "id": movie.id,
+                    "title": movie.title,
+                    "title_my": movie.title_my,
+                    "description": movie.description,
+                    "description_my": movie.description_my,
+                    "poster_path": movie.poster_path,
+                    "vote_average": movie.vote_average,
+                    "release_date": movie.release_date.isoformat() if movie.release_date else None,
+                    "created_at": movie.created_at.isoformat() if movie.created_at else None
+                }
+                for movie in movies
+            ],
+            "total": len(movies)
+        }
+    except Exception as e:
+        logger.error(f"Error fetching movies: {e}")
+        raise HTTPException(status_code=500, detail="Internal server error")
+
+@app.get("/api/movies/{movie_id}", response_class=JSONResponse)
+async def get_movie(movie_id: int, db: Session = Depends(get_db)):
+    """Get a specific movie by ID"""
+    try:
+        movie = db.query(Movie).filter(Movie.id == movie_id).first()
+        if not movie:
+            raise HTTPException(status_code=404, detail="Movie not found")
+        
+        return {
+            "id": movie.id,
+            "title": movie.title,
+            "title_my": movie.title_my,
+            "description": movie.description,
+            "description_my": movie.description_my,
+            "poster_path": movie.poster_path,
+            "backdrop_path": movie.backdrop_path,
+            "vote_average": movie.vote_average,
+            "vote_count": movie.vote_count,
+            "release_date": movie.release_date.isoformat() if movie.release_date else None,
+            "created_at": movie.created_at.isoformat() if movie.created_at else None
+        }
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Error fetching movie {movie_id}: {e}")
+        raise HTTPException(status_code=500, detail="Internal server error")
+
+@app.get("/api/search", response_class=JSONResponse)
+async def search_movies(
+    q: str,
+    db: Session = Depends(get_db)
+):
+    """Search movies by title"""
+    try:
+        movies = Movie.search_by_title(db, q)
+        
+        # Log search history
+        search_history = SearchHistory(
+            query=q,
+            results_count=len(movies)
+        )
+        db.add(search_history)
+        db.commit()
+        
+        return {
+            "query": q,
+            "results": [
+                {
+                    "id": movie.id,
+                    "title": movie.title,
+                    "title_my": movie.title_my,
+                    "description": movie.description,
+                    "poster_path": movie.poster_path,
+                    "vote_average": movie.vote_average
+                }
+                for movie in movies
+            ],
+            "total": len(movies)
+        }
+    except Exception as e:
+        logger.error(f"Error searching movies: {e}")
+        raise HTTPException(status_code=500, detail="Internal server error")
+
+# TMDB Integration Endpoints
+@app.get("/api/tmdb/search", response_class=JSONResponse)
+async def search_tmdb_movies(q: str, page: int = 1):
+    """Search movies on TMDB"""
+    try:
+        result = await tmdb_client.search_movies(q, page)
+        if result:
+            return {
+                "query": q,
+                "page": page,
+                "results": result.get("results", []),
+                "total_pages": result.get("total_pages", 0),
+                "total_results": result.get("total_results", 0)
+            }
+        else:
+            return {"query": q, "results": [], "total_pages": 0, "total_results": 0}
+    except Exception as e:
+        logger.error(f"Error searching TMDB: {e}")
+        raise HTTPException(status_code=500, detail="Error searching TMDB")
+
+@app.get("/api/tmdb/popular", response_class=JSONResponse)
+async def get_tmdb_popular_movies(page: int = 1):
+    """Get popular movies from TMDB"""
+    try:
+        result = await tmdb_client.get_popular_movies(page)
+        if result:
+            return {
+                "page": page,
+                "results": result.get("results", []),
+                "total_pages": result.get("total_pages", 0),
+                "total_results": result.get("total_results", 0)
+            }
+        else:
+            return {"page": page, "results": [], "total_pages": 0, "total_results": 0}
+    except Exception as e:
+        logger.error(f"Error fetching popular movies: {e}")
+        raise HTTPException(status_code=500, detail="Error fetching popular movies")
+
+@app.get("/api/tmdb/movie/{movie_id}", response_class=JSONResponse)
+async def get_tmdb_movie_details(movie_id: int):
+    """Get detailed movie information from TMDB"""
+    try:
+        result = await tmdb_client.get_movie_details(movie_id)
+        if result:
+            return result
+        else:
+            raise HTTPException(status_code=404, detail="Movie not found on TMDB")
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Error fetching movie details: {e}")
+        raise HTTPException(status_code=500, detail="Error fetching movie details")
+
+# Web Routes (existing functionality)
 @app.get("/", response_class=HTMLResponse)
 def read_root(request: Request, db: Session = Depends(get_db)):
     try:
